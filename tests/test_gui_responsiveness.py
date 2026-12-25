@@ -40,6 +40,12 @@ class GuiResponsivenessTests(unittest.TestCase):
         state.selected_output_path = q.StringVar(master=self.root, value=q.OUTPUT_PATH_CODED)
         state.selected_VRAM_limiter = q.StringVar(master=self.root, value="4")
         state.selected_video_codec = q.StringVar(master=self.root, value=state.preferences.video_codec)
+        state.selected_quality_value = q.StringVar(master=self.root, value=state.preferences.codec_quality_value)
+        state.selected_keyframe_interval = q.StringVar(master=self.root, value=state.preferences.keyframe_interval)
+        state.selected_audio_bitrate = q.StringVar(master=self.root, value=state.preferences.audio_bitrate)
+        state.selected_extra_args = q.StringVar(master=self.root, value=state.preferences.extra_args)
+        state.convert_encoder_info = q.StringVar(master=self.root, value="")
+        state.convert_container_info = q.StringVar(master=self.root, value="")
         state.ui_jobs = DeferredJobs()
         state.process_status_q = Queue()
         state.video_frames_and_info_q = Queue()
@@ -97,6 +103,53 @@ class GuiResponsivenessTests(unittest.TestCase):
             self.assertIs(q.App._action_button, button)
             self.assertIs(q.App._load_widgets, panel)
             self.assertEqual(len(self.root.winfo_children()), child_count)
+
+    def test_tabs_switch_between_upscale_and_convert_settings(self):
+        with patch.object(q.App, "_load_widgets", None, create=True), \
+             patch.object(q.App, "_action_button", None, create=True):
+            q.App(self.root)
+            self.root.update()
+
+            self.assertEqual(set(q.App.tab_widgets), {q.App.TAB_UPSCALE, q.App.TAB_CONVERT})
+            self.assertEqual(q.App.active_tab, q.App.TAB_UPSCALE)
+            self.assertIn("quality_mode", q.App._convert_widgets)
+
+            upscale_widget = q.App.tab_widgets[q.App.TAB_UPSCALE][0][0]
+            convert_widget = q.App.tab_widgets[q.App.TAB_CONVERT][0][0]
+            self.assertEqual(upscale_widget.winfo_manager(), "place")
+            self.assertEqual(convert_widget.winfo_manager(), "")
+
+            q.App.show_tab(q.App.TAB_CONVERT)
+            self.root.update()
+            self.assertEqual(upscale_widget.winfo_manager(), "")
+            self.assertEqual(convert_widget.winfo_manager(), "place")
+            self.assertEqual(q.App.tab_buttons[q.App.TAB_CONVERT].cget("border_color"), q.UI_ACCENT_COLOR)
+            self.assertEqual(q.App.tab_buttons[q.App.TAB_UPSCALE].cget("border_color"), q.CARD_BORDER_COLOR)
+
+            q.App.show_tab(q.App.TAB_UPSCALE)
+            self.root.update()
+            self.assertEqual(upscale_widget.winfo_manager(), "place")
+            self.assertEqual(convert_widget.winfo_manager(), "")
+            # The action button and the status badge belong to the window, not to a tab
+            self.assertEqual(q.App._action_button.winfo_manager(), "place")
+
+    def test_convert_menus_follow_the_upscale_encoder(self):
+        with patch.object(q.App, "_load_widgets", None, create=True), \
+             patch.object(q.App, "_action_button", None, create=True):
+            q.App(self.root)
+            self.root.update()
+
+        def values(key):
+            return tuple(q.App._convert_widgets[key].cget("values"))
+
+        self.assertEqual(values("preset"), q.ENCODER_PROFILES["x264"].presets)
+
+        q.App.select_video_codec_from_menu("h264_nvenc")
+        self.assertEqual(values("preset"), q.ENCODER_PROFILES["h264_nvenc"].presets)
+        self.assertEqual(q.App._convert_widgets["preset"].get(), "p5")
+        self.assertEqual(q.app_state.convert_encoder_info.get(), "h264_nvenc")
+        self.assertEqual(values("tune")[0], "Auto")
+        self.assertIn("hq", values("tune"))
 
     def test_remove_preserves_other_cards_and_event_loop_with_slow_preview(self):
         widget = self.make_widget(20)

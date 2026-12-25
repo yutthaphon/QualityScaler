@@ -1,177 +1,116 @@
 <html>
 <body>
-    <div align="center">    
-        <img src="https://github.com/Djdefrag/QualityScaler/blob/main/Assets/logo.png" width="175"> 
-        <br><br> QualityScaler - image/video AI upscaler app <br><br>
+    <div align="center">
+        <img src="https://github.com/Djdefrag/QualityScaler/blob/main/Assets/logo.png" width="175">
+        <br><br> QualityScaler 2026.5 — Unified Windows & Linux AI Image/Video Upscaler <br><br>
         <a href="https://jangystudio.itch.io/qualityscaler">
             <button>
                 <img src="https://static.itch.io/images/badge-color.svg" width="225" height="70">
-            </button>     
+            </button>
         </a>
         <a href="https://store.steampowered.com/app/2463110/QualityScaler/">
             <button>
                  <img src="https://images.squarespace-cdn.com/content/v1/5b45fae8b98a78d9d80b9c5c/1531959264455-E7B8MJ3VMPX0593VGCZG/button-steam-available-fixed-2.png" width="250" height="70">
-            </button>                 
+            </button>
         </a>
-    </div>
-    <br>
-    <div align="center">
-        <img src="https://github.com/user-attachments/assets/040e3880-3adb-478a-9a82-df2c5dc12fad">
     </div>
 </body>
 </html>
 
 <div align="center">
 
-[![Release](https://img.shields.io/github/v/release/Djdefrag/QualityScaler?style=flat-square&color=blue)](https://github.com/Djdefrag/QualityScaler/releases)
-[![Downloads](https://img.shields.io/github/downloads/Djdefrag/QualityScaler/total?style=flat-square&color=success)](https://github.com/Djdefrag/QualityScaler/releases)
-[![License](https://img.shields.io/github/license/Djdefrag/QualityScaler?style=flat-square)](https://github.com/Djdefrag/QualityScaler/blob/main/LICENSE)
-[![Stars](https://img.shields.io/github/stars/Djdefrag/QualityScaler?style=flat-square&color=yellow)](https://github.com/Djdefrag/QualityScaler/stargazers)
+[![Upstream](https://img.shields.io/badge/upstream-Djdefrag%2FQualityScaler-blue?style=flat-square)](https://github.com/Djdefrag/QualityScaler)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational?style=flat-square)](#-cross-platform-support)
+[![License](https://img.shields.io/github/license/Djdefrag/QualityScaler?style=flat-square&color=success)](LICENSE)
 
 </div>
 
-## 📑 Table of Contents
-- [What is QualityScaler?](#-what-is-qualityscaler)
-- [Features](#-features)
-- [How to use QualityScaler?](#-how-to-use-qualityscaler)
-- [Other AI projects](#-other-ai-projects)
-- [Credits](#-credits)
-- [Citations](#️-citations)
-- [How is made](#️-how-is-made)
-- [Make it work by yourself](#-make-it-work-by-yourself-)
-- [Requirements](#-requirements)
-- [Roadmap](#️-roadmap)
-- [Examples](#️-examples)
+## What is QualityScaler?
+QualityScaler is a local AI app powered by ONNX Runtime to enhance, upscale, restore, and de-noise images and videos.
 
-## ❓ What is QualityScaler?
-QualityScaler is a Windows app powered by AI to enhance, upscale and de-noise photographs and videos.
+This unified repository runs from **one codebase on both Windows (DirectML / CUDA / CPU) and Ubuntu/Linux (CUDA / CPU)**, combining:
+- **Upstream `2026.5` AI & video improvements** (`TinySRx4` diffusion pipeline support, `pin_video_shape` fixed-shape ONNX optimization, `In-memory` video pipeline, 16-bit PNG/TIFF output preservation, subtitle mapping, `-tag:v hvc1` tagging for HEVC in MP4/MOV, and `10%–200%` input/output scaling).
+- **Full `CONVERT` tab** (`EncodingSettings`: CRF/CQ/QP/ICQ/Bitrate, preset, tune, pixel format including `yuv420p10le`/`p010le`, Lanczos/Bicubic scale filter, BT.601→BT.709 color matrix, keyframe interval, audio codec/bitrate, Dual-Mono L/R extraction, subtitle preservation, faststart, and custom extra FFmpeg args).
+- **Multi-stage anime & DVD restoration workflows** (7 presets, 18 bundled `.onnx` models with auto-discovery, auto FP16/FP32 I/O, BGR↔RGB, mod-16 reflect padding, MPEG pre-clean, non-destructive SAR preservation, chunked 1,500-frame disk-safe 4K encoding).
+- **Responsive virtualized GUI & headless CLI** (16-card virtualized `FileWidget` with async previews & X11-safe proportional scrolling, measured collision-free rows, realtime logs, `TEST` visual/metric benchmark button, batch error resilience, concurrent multi-file tasks, and `qs_cli.py`).
 
-## ✨ Features
-- Elegant and easy to use GUI
-- Image and video upscale
-- Multiple GPUs support
-- Compatible images - jpg, png, tif, bmp, webp, heic
-- Compatible video - mp4, webm, mkv, flv, gif, avi, mov, mpg, qt, 3gp
-- Automatic image tiling to avoid GPU VRAM limitation
-- Resize image/video before upscaling
-- Interpolation between the original file and the upscaled file
-- Video upscaling STOP & RESUME
-- 🔒 Privacy focused - no internet connection required, everything runs on your PC
+## Key Features
+- **Two settings tabs**: **UPSCALE** (workflows, AI model + Stage 2, GPU, pipelines, deinterlace/IVTC + CUDA, pre-clean, target resolution, target ratio, SAR pixels, keep frames) and **CONVERT** (full FFmpeg control).
+- **Video pipelines**:
+  - **On disk**: Supports STOP & RESUME and uses disk-safe 1,500-frame chunked encoding when `Keep frames = OFF`.
+  - **In-memory**: Streams frames directly through RAM/VRAM into FFmpeg (faster, no intermediate JPEG loss, saves SSD; supports deinterlace, pre-clean, and ratio/SAR filters via FFmpeg rawvideo decode pipe).
+- **18 bundled ONNX models** in `AI-onnx/` (9 standard + 9 anime restoration models), plus automatic discovery of custom `.onnx` files and `TinySRx4` when all 3 component files (`tinysr_vae_encoder_fp16.onnx`, `tinysr_transformer_int8.onnx`, `tinysr_vae_decoder_fp16.onnx`) are placed in `AI-onnx/`.
+- **Compatible images**: `jpg`, `jpeg`, `png`, `webp`, `bmp`, `tif`, `tiff`
+- **Compatible videos**: `mp4`, `webm`, `mkv`, `flv`, `gif`, `m4v`, `avi`, `mov`, `qt`, `3gp`, `mpg`, `mpeg`, `vob`
+- **Batch resilience & concurrency**: Per-file failure isolation keeps batches running; `Concurrent` splits thread budgets across 2 or 3 files so encoding overlaps GPU upscaling.
+- **Realtime log window** and **recursive folder discovery** preserving relative output paths.
 
-## 🎬 How to use QualityScaler?
-[movie_max_vp9.webm](https://github.com/user-attachments/assets/4a1984be-c8c8-464b-a3d1-43445635b165)
+## Workflow Presets
 
-## 🤖 Other AI projects
-- [RealScaler](https://github.com/Djdefrag/RealScaler) - image/video AI upscaler (Real-ESRGAN)
-- [FluidFrames.RIFE](https://github.com/Djdefrag/FluidFrames.RIFE) - video AI frame generation
+| Preset ID | GUI Label | Stage Chain | Scale | Target Use Case |
+|---|---|---|---:|---|
+| `cel_anime_4k` | `Cel Anime DVD -> 4K` | `AniSD_DB_SPANx1` → `AniSD_AC_RPLKSRx2` → `AniSD_SPANx2` → `Ani4Kv2_Compactx2` | 8× | Vintage cel anime DVD/VCD |
+| `anime_dvd_fast_4k` | `Anime DVD Fast -> 4K` | `AniSD_AC_SPANx2` → `AniSD_SPANx2` → `Ani4Kv2_Compactx2` | 8× | Fast multi-episode SD batching |
+| `anime_cugan_clean_4k` | `Anime CUGAN -> 4K` | `Fallin_CUGAN_Softx2` → `RealESR_Ax4` | 8× | Smooth denoised line art |
+| `anime_6b_4k` | `Anime 6B Detail -> 4K` | `BroadcastToStudiox1` → `RealESRGAN_Anime6Bx4` → `Ani4Kv2_Compactx2` | 8× | Detailed painted backgrounds |
+| `hd_anime_4k` | `HD Anime -> 4K` | `Ani4Kv2_Compactx2` | 2× | 720p/1080p anime to 4K |
+| `live_dvd_4k` | `Old Live DVD -> 4K` | `IRCNN_Mx1` → `BSRGANx4` → `LVAx2` | 8× | Classic live-action DVD/VCD |
+| `custom` | `Custom` | Manual Stage 1 (+ optional Stage 2) | — | Full manual control |
 
-## 🙏 Credits
-- [BSRGAN](https://github.com/cszn/BSRGAN)
-- [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)
-- [IRCNN](https://github.com/lipengFu/IRCNN)
+## Headless CLI (`qs_cli.py`)
 
-## ❤️ Citations
-- [80.lv - Great AI-powered tools for upscaling images](https://80.lv/articles/80-level-digest-great-ai-powered-tools-for-upscaling-images/)
-- [TimeSaverVFX - AI Upscale](https://timesavervfx.com/ai-upscale/)
+Works on both Windows and headless Linux GPU servers (no display / X11 required):
 
-## 🛠️ How is made
-QualityScaler is completely written in Python, from backend to frontend.
-- [PyTorch](https://github.com/pytorch/pytorch)
-- [ONNX](https://github.com/onnx/onnx)
-- [onnxconverter-common](https://github.com/microsoft/onnxconverter-common)
-- [onnxruntime-directml](https://github.com/microsoft/onnxruntime)
-- [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter)
-- [OpenCV](https://github.com/opencv/opencv)
-- [PyInstaller](https://github.com/pyinstaller/pyinstaller)
+```bash
+python qs_cli.py list-models --json
+python qs_cli.py list-workflows --json
+python qs_cli.py probe episode01.mkv --json
+python qs_cli.py test episode01.mkv --output ./wf_test \
+  --workflows cel_anime_4k,anime_dvd_fast_4k --start auto --duration 3.0 --json
+python qs_cli.py run ./episodes --output ./out_4k \
+  --workflow cel_anime_4k --pipeline in_memory --codec hevc_nvenc --quality hq_10bit --audio aac_192k
+```
 
-## 🧑‍💻 Make it work by yourself
-**Prerequisites**
-- [Python](https://www.python.org/downloads/) installed on your PC
-- [VSCode](https://code.visualstudio.com/) installed on your PC
-- [AI models](https://gofile.io/d/b4Ds9u) downloaded
-- [ffmpeg.exe](https://www.gyan.dev/ffmpeg/builds/) downloaded (release build > ffmpeg-release-essentials.7z)
+`QualityScaler.py` also forwards CLI subcommands directly (`python QualityScaler.py probe ...`, `test ...`, `run ...`, `list-models`, `list-workflows`, `download-models`).
 
-**Getting started**
-- Download the project on your PC (green button Code > Download ZIP)
-- Extract the project from the .zip
-- Extract the AI models files in the `/AI-onnx` folder
-- Extract `ffmpeg.exe` in the `/Assets` folder
-- Open the project with VSCode (drag & drop the project directory onto VSCode)
-- Click on `QualityScaler.py` in the left sidebar (VSCode will ask to install the Python extension)
-- Install dependencies: open the VSCode "Terminal" panel and run `pip install -r requirements.txt`
-- Close VSCode and re-open it (this refreshes all the installed dependencies)
-- Click the "Play" button in the upper right corner of VSCode
+## Cross-Platform Support
 
-## 💻 Requirements
-| Requirement | Minimum |
-|---|---|
-| OS | Windows 10 / Windows 11 |
-| RAM | 8 GB or more |
-| GPU | Any DirectX12 compatible GPU with ≥ 4GB VRAM |
+| Area | Windows | Ubuntu / Linux |
+|---|---|---|
+| AI engine | `onnxruntime-directml` (DirectX 12 GPUs) or CPU | `onnxruntime-gpu` (CUDA 12 / cuDNN 9) or CPU |
+| GPU detection | DXGI adapters | `nvidia-smi` (DRM/sysfs fallback for AMD/Intel) |
+| FFmpeg | Bundled `Assets/ffmpeg.exe` & `ffprobe.exe` (or `PATH`) | System `ffmpeg` & `ffprobe` (or `Assets/`) |
+| Hardware encode | Filtered to encoders present in active FFmpeg | Filtered to encoders present in active FFmpeg |
+| Preferences | `~/Documents/QualityScaler_2026.5_userpreference.json` | `~/.config/QualityScaler/QualityScaler_2026.5_userpreference.json` |
+| Sleep inhibition | `SetThreadExecutionState` | `systemd-inhibit` |
+| Notifications | Windows toast (`winotify`) | `notify-send` |
 
-## 🗺️ Roadmap
+## Getting Started
 
-<details>
-<summary>Click to expand full changelog</summary>
+### Windows
+```powershell
+pip install -r requirements.txt
+# Place ffmpeg.exe and ffprobe.exe inside Assets\ (models are already in AI-onnx\)
+python QualityScaler.py
+```
 
-- [x] 1.X versions
-    - [x] Switch to Pytorch-directml to support all Directx12 compatible gpu (AMD, Intel, Nvidia)
-    - [x] New GUI with Windows 11 style
-    - [x] Include audio for upscaled video
-    - [x] Optimizing video frame resize and extraction speed
-    - [x] Multi GPU support (for pc with double GPU, integrated + dedicated)
-    - [x] Python 3.10 (expecting ~10% more performance)
-- [x] 2.X versions
-    - [x] New, completely redesigned graphical interface based on @customtkinter
-    - [x] Upscaling images and videos at once (currently it is possible to upscale images or single video)
-    - [x] Upscale multiple videos at once
-    - [x] Choose upscaled video extension
-    - [x] Interpolation between the original and upscaled image/video
-    - [x] More Interpolation levels (Low, Medium, High)
-    - [x] Show the remaining time to complete video upscaling
-    - [x] Support for SRVGGNetCompact AI architecture
-    - [x] Metadata extraction and application from original file to upscaled file (via exiftool)
-- [x] 3.X versions
-    - [x] New AI engine powered by onnxruntime-directml (https://github.com/microsoft/onnxruntime))
-    - [x] Python 3.11 (performance improvements)
-    - [x] Python 3.12 (performance improvements)
-    - [x] Display images/videos upscaled resolution in the GUI
-    - [x] Updated FFMPEG to version 7.x (latest release)
-    - [x] Saving user settings (AI model, GPU, CPU  etc.)
-    - [x] Video AI multi-threading upscale 
-    - [x] Video upscaling STOP&RESUME
-- [x] 4.X version
-    - [x] Hardware accelerated video encoding (nvenc / amf / qsv)
-    - [x] More video extensions (.mp4 / .mkv / .avi / .mov)
-    - [x] Choose output resolution scaling
-    - [x] Video AI multi-threading improvements
-    - [x] Updated AI-engine (onnxruntime-directml)
-    - [x] Video frames extraction by FFMPEG (x10 times faster)
-- [ ] 2026.X version
-    - [x] Implement new AI models
-    - [x] App interface % scaling
-    - [ ] TTA upscale mode
+### Ubuntu / Linux
+```bash
+sudo apt install python3 python3-venv python3-tk ffmpeg
+python3 -m venv .venv
+.venv/bin/pip install --upgrade pip
+.venv/bin/pip install -r requirements-linux.txt
+.venv/bin/python QualityScaler.py
+```
 
-</details>
+### Build & Tests
+```bash
+python -m unittest discover -s tests -v
+# Package Windows/Linux binary:
+pyinstaller --noconfirm --clean QualityScaler.spec
+# Linux helper:
+./tools/build-linux.sh
+```
 
-## 🖼️ Examples
-
-#### Videos
-![original](https://user-images.githubusercontent.com/32263112/209139620-bdd028f8-d5fc-40de-8f3d-6b80a14f8aab.gif)
-
-https://user-images.githubusercontent.com/32263112/209139639-2b123b83-ac6e-4681-b94a-954ed0aea78c.mp4
-
-#### Images
-![test](https://user-images.githubusercontent.com/32263112/166690007-f1601487-7b94-4f2c-b4e2-436bc189a26e.png)
-
-![ORIGINAL](https://user-images.githubusercontent.com/32263112/226847190-e4dbda21-8896-456d-8120-3137f3d2ac62.png)
-
-![Bsrgan x4](https://user-images.githubusercontent.com/32263112/168884625-c869baee-4cca-4a33-bdad-b65d9c29889d.png)
-
-![Bsrgan x4 (2)](https://user-images.githubusercontent.com/32263112/197983965-40785dbd-78c6-48a0-a1eb-39d9c3278f42.png)
-
-![Bsrgan x4 (3)](https://user-images.githubusercontent.com/32263112/197983979-5857a855-d402-4fab-9217-ee5bd057bd01.png)
-
-![Bsrgan x4](https://user-images.githubusercontent.com/32263112/198290909-277e176e-ccb4-4a4b-8531-b182a18d566a.png)
-
-
+## Credits & Notices
+All credit for the original QualityScaler application belongs to [Djdefrag/QualityScaler](https://github.com/Djdefrag/QualityScaler). See [LICENSE](LICENSE), [LICENSE.txt](LICENSE.txt), and [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

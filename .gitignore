@@ -6,8 +6,12 @@ __pycache__/
 build/
 dist/
 
-# Runtime assets (large binaries, downloaded per machine)
-Assets/ffmpeg.exe
-Assets/ffplay.exe
-Assets/ffprobe.exe
-AI-onnx/*.onnx
+# Virtual environments
+.venv/
+venv/
+
+# Runtime assets (platform binaries, downloaded per machine)
+Assets/*.exe
+Assets/ffmpeg
+Assets/ffprobe
+Assets/ffplay

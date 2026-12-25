@@ -21,7 +21,7 @@ class DeinterlacedVideoPipelineTests(unittest.TestCase):
             output_resize_factor=1.0,
             selected_sharpening_amount=0.0,
             selected_video_extension=".mkv",
-            selected_video_codec="x264",
+            selected_encoding=quality_scaler.EncodingSettings(encoder="x264"),
             selected_deinterlace=selected_deinterlace,
         )
 
