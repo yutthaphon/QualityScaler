@@ -434,18 +434,20 @@ jobs:
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           TAG: ${{ steps.meta.outputs.tag }}
           VER: ${{ steps.meta.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view "${TAG}" >/dev/null 2>&1; then
+          if gh release view "${TAG}" -R "${REPO}" >/dev/null 2>&1; then
             echo "Updating existing release ${TAG}..."
-            gh release upload "${TAG}" release-assets/* --clobber
-            gh release edit "${TAG}" --title "QualityScaler ${VER} - Unified Windows & Linux Release" --notes-file release_notes.md
+            gh release upload "${TAG}" release-assets/* --clobber -R "${REPO}"
+            gh release edit "${TAG}" -R "${REPO}" --title "QualityScaler ${VER} - Unified Windows & Linux Release" --notes-file release_notes.md
           else
             echo "Creating release ${TAG}..."
             gh release create "${TAG}" release-assets/* \
+              -R "${REPO}" \
               --title "QualityScaler ${VER} - Unified Windows & Linux Release" \
               --notes-file release_notes.md
           fi
