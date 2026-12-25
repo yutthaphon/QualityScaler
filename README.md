@@ -32,6 +32,7 @@
 </div>
 
 ## 📑 Table of Contents
+- [Download Pre-Built Releases](#-download-pre-built-releases)
 - [What is QualityScaler?](#-what-is-qualityscaler)
 - [Features](#-features)
 - [Bundled AI Models](#-bundled-ai-models)
@@ -47,6 +48,18 @@
 - [Requirements](#-requirements)
 - [Roadmap](#️-roadmap)
 - [Examples](#️-examples)
+
+## 📦 Download Pre-Built Releases
+Download the latest release packages from [GitHub Releases](https://github.com/yutthaphon/QualityScaler/releases):
+
+| Platform | File | Notes |
+|---|---|---|
+| **Windows 10/11 (Setup)** | `QualityScaler-2026.5-win64-setup.exe` | Standard Inno Setup installer (supports Current User without Admin or All Users, Start Menu/Desktop shortcuts, and clean uninstall). |
+| **Windows 10/11 (Standalone)** | `QualityScaler-2026.5-win64-portable.zip` | Extract and run `QualityScaler.exe` (GUI) or `qs-cli.exe` (console CLI) immediately — includes FFmpeg 8.1 GPL and all 18 ONNX models in editable `AI-onnx\`. |
+| **Ubuntu / Linux x86_64** | `QualityScaler-2026.5-linux-x86_64-cuda12.tar.xz` | Self-contained `--onedir` bundle built on Ubuntu 22.04 (`glibc 2.35+`) with `onnxruntime-gpu`, CUDA 12 / cuDNN 9, FFmpeg 8.1 GPL (`NVENC`/CUDA filters), all 18 ONNX models, `qs-cli`, and optional `./install.sh` desktop integration (no `sudo` required). |
+| **Checksums** | `SHA256SUMS.txt` | Verify download integrity (`sha256sum -c` / `Get-FileHash`). |
+
+> **Tip**: All packages use `--onedir` layout so startup is instant and you can drop custom `.onnx` models (or the 3 `TinySRx4` files) straight into `AI-onnx/`.
 
 ## ❓ What is QualityScaler?
 QualityScaler is a local AI application powered by ONNX Runtime to enhance, upscale, restore, and de-noise images and videos — completely offline on your own PC or GPU server.
@@ -264,7 +277,7 @@ QualityScaler is completely written in Python, from backend to frontend.
 ### Windows (DirectML / Desktop)
 
 **Prerequisites**
-- [Python](https://www.python.org/downloads/) 3.10 – 3.14 installed on your PC
+- [Python](https://www.python.org/downloads/) 3.11 – 3.14 installed on your PC
 - [VSCode](https://code.visualstudio.com/) (optional, for development)
 - [FFmpeg](https://www.gyan.dev/ffmpeg/builds/) (`ffmpeg.exe` and `ffprobe.exe` from `ffmpeg-release-essentials.7z`)
 
@@ -280,15 +293,16 @@ pip install -r requirements.txt
 python QualityScaler.py
 ```
 
-**Build standalone `.exe`**
+**Build standalone `--onedir` bundle**
 ```powershell
 pyinstaller --noconfirm --clean QualityScaler.spec
+# Output: dist\QualityScaler\ (QualityScaler.exe + qs-cli.exe + AI-onnx\)
 ```
 
 ### Ubuntu / Linux (CUDA / Desktop & Headless GPU VPS)
 
 **Prerequisites**
-- Python 3.10 – 3.13 with `venv` and `tkinter` (`sudo apt install python3 python3-venv python3-tk`)
+- Python 3.11 – 3.14 with `venv` and `tkinter` (`sudo apt install python3 python3-venv python3-tk`)
 - FFmpeg 6 or newer (`sudo apt install ffmpeg`)
 - NVIDIA driver supporting CUDA 12 (`nvidia-smi` must work); CPU inference works without it
 

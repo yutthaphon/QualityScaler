@@ -179,5 +179,57 @@ class ProviderOptionTests(unittest.TestCase):
         self.assertEqual(options, {"performance_preference": "high_performance"})
 
 
+class FrozenPackagingTests(unittest.TestCase):
+
+    def test_host_subprocess_env_none_when_unfrozen(self):
+        with patch.object(platform, "IS_LINUX", True), \
+             patch.object(platform.sys, "frozen", False, create=True):
+            self.assertIsNone(platform.host_subprocess_env())
+
+    def test_host_subprocess_env_restores_original_ld_library_path_on_frozen_linux(self):
+        with patch.object(platform, "IS_LINUX", True), \
+             patch.object(platform.sys, "frozen", True, create=True), \
+             patch.dict(os.environ, {"LD_LIBRARY_PATH": "/bundle/lib", "LD_LIBRARY_PATH_ORIG": "/usr/lib/custom"}, clear=False):
+            env = platform.host_subprocess_env()
+            self.assertIsNotNone(env)
+            self.assertEqual(env["LD_LIBRARY_PATH"], "/usr/lib/custom")
+
+        with patch.object(platform, "IS_LINUX", True), \
+             patch.object(platform.sys, "frozen", True, create=True), \
+             patch.dict(os.environ, {"LD_LIBRARY_PATH": "/bundle/lib", "LD_LIBRARY_PATH_ORIG": ""}, clear=False):
+            env = platform.host_subprocess_env()
+            self.assertIsNotNone(env)
+            self.assertNotIn("LD_LIBRARY_PATH", env)
+
+    def test_configure_cuda_environment_discovers_meipass_nvidia_libs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cublas_lib = os.path.join(tmp, "nvidia", "cublas", "lib")
+            os.makedirs(cublas_lib)
+            with patch.object(platform, "IS_LINUX", True), \
+                 patch.object(platform, "_CUDA_PRELOADED", False), \
+                 patch.object(platform.sys, "frozen", True, create=True), \
+                 patch.object(platform.sys, "_MEIPASS", tmp, create=True), \
+                 patch.object(platform, "_preload_library", return_value=True), \
+                 patch.dict(os.environ, {"LD_LIBRARY_PATH": "/orig/lib"}, clear=False):
+                os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+                platform.configure_cuda_environment()
+                self.assertEqual(os.environ["LD_LIBRARY_PATH_ORIG"], "/orig/lib")
+                self.assertIn(cublas_lib, os.environ["LD_LIBRARY_PATH"].split(os.pathsep))
+
+    def test_find_by_relative_path_prefers_exe_dir_when_frozen(self):
+        with tempfile.TemporaryDirectory() as exe_dir, tempfile.TemporaryDirectory() as meipass_dir:
+            ext_models = os.path.join(exe_dir, "AI-onnx")
+            os.makedirs(ext_models)
+            fake_exe = os.path.join(exe_dir, "QualityScaler.exe")
+            with patch.object(quality_scaler.sys, "frozen", True, create=True), \
+                 patch.object(quality_scaler.sys, "executable", fake_exe), \
+                 patch.object(quality_scaler.sys, "_MEIPASS", meipass_dir, create=True):
+                self.assertEqual(quality_scaler.find_by_relative_path("AI-onnx"), ext_models)
+                self.assertEqual(
+                    quality_scaler.find_by_relative_path("missing-dir"),
+                    os.path.join(meipass_dir, "missing-dir"),
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build a self-contained QualityScaler binary for Linux.
+# Build a self-contained QualityScaler (--onedir) bundle for Linux.
 #
 #   sudo apt install python3 python3-venv python3-tk ffmpeg
 #   python3 -m venv .venv && .venv/bin/pip install -r requirements-linux.txt
 #   tools/build-linux.sh
 #
-# Result: dist/QualityScaler (AI models and FFmpeg are not embedded; the binary
-# uses the FFmpeg found on PATH and the .onnx files next to it or in AI-onnx/).
+# Result: dist/QualityScaler/ (GUI/CLI binary, qs-cli wrapper, install.sh,
+# AI-onnx/, and Assets/ without ffplay).
 
 set -euo pipefail
 
@@ -23,5 +23,6 @@ fi
 "$PYTHON" -m PyInstaller --noconfirm --clean QualityScaler.spec
 
 echo
-echo "Built: dist/QualityScaler"
-echo "Run:   ./dist/QualityScaler"
+echo "Built: dist/QualityScaler/"
+echo "GUI:   ./dist/QualityScaler/QualityScaler"
+echo "CLI:   ./dist/QualityScaler/qs-cli --help"

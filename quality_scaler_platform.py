@@ -16,6 +16,30 @@ IS_LINUX   = sys.platform.startswith("linux")
 
 _FFMPEG_CAPABILITIES: dict[tuple[str, str], frozenset] = {}
 
+# PROCESS ENV -------------------
+
+def host_subprocess_env() -> dict[str, str] | None:
+    """Return an environment cleaned of PyInstaller's LD_LIBRARY_PATH when frozen on Linux.
+
+    External host binaries (ffmpeg, ffprobe, nvidia-smi, lspci, systemd-inhibit,
+    notify-send) must link against the host's libstdc++/libz instead of older
+    libraries bundled inside the frozen archive. Returns None when no override
+    is needed so unfrozen calls keep the default environment unchanged.
+    """
+    if not (IS_LINUX and getattr(sys, "frozen", False)):
+        return None
+    env = os.environ.copy()
+    orig_ld = env.get("LD_LIBRARY_PATH_ORIG")
+    if orig_ld:
+        env["LD_LIBRARY_PATH"] = orig_ld
+    else:
+        env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+def _host_env_kwargs() -> dict:
+    env = host_subprocess_env()
+    return {"env": env} if env is not None else {}
+
 # GPU -------------------
 
 def gpu_adapters() -> list[dict]:
@@ -144,6 +168,7 @@ def _list_nvidia_smi_adapters() -> list[dict]:
             timeout=20,
             text=True,
             check=False,
+            **_host_env_kwargs(),
         )
     except (OSError, subprocess.SubprocessError):
         return []
@@ -236,6 +261,7 @@ def _pci_device_name(pci_address: str) -> str:
             timeout=10,
             text=True,
             check=False,
+            **_host_env_kwargs(),
         )
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -284,6 +310,7 @@ def _ffmpeg_capabilities(ffmpeg_path: str, listing_flag: str) -> frozenset:
             timeout=30,
             text=True,
             check=False,
+            **_host_env_kwargs(),
         )
         names = frozenset(completed.stdout.split()) if completed.returncode == 0 else frozenset()
     except (OSError, subprocess.SubprocessError):
@@ -344,6 +371,7 @@ def prevent_sleep() -> None:
              "--why=Upscaling files", "--mode=block", "sleep", "infinity"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
+            **_host_env_kwargs(),
         )
     except OSError as error:
         print(f"[QualityScaler] Warning: could not prevent system sleep: {error}")
@@ -411,6 +439,7 @@ def notify_completion(title: str, message: str, icon_path: str) -> None:
             stderr=subprocess.DEVNULL,
             timeout=10,
             check=False,
+            **_host_env_kwargs(),
         )
     except (OSError, subprocess.SubprocessError) as error:
         print(f"[QualityScaler] Warning: could not show system notification: {error}")
@@ -460,14 +489,33 @@ def configure_cuda_environment() -> None:
     _CUDA_PRELOADED = True
 
     import sysconfig
-    site_packages = sysconfig.get_paths().get("purelib", "")
-    directories   = [
-        os.path.join(site_packages, "nvidia", package, "lib")
-        for package in _NVIDIA_WHEEL_LIBRARIES
-    ]
-    directories = [directory for directory in directories if os.path.isdir(directory)]
+    candidate_roots: list[str] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidate_roots.append(meipass)
+    if getattr(sys, "frozen", False):
+        candidate_roots.append(
+            os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "_internal")
+        )
+    purelib = sysconfig.get_paths().get("purelib", "")
+    if purelib:
+        candidate_roots.append(purelib)
+
+    directories: list[str] = []
+    seen_dirs: set[str] = set()
+    for root in candidate_roots:
+        for package in _NVIDIA_WHEEL_LIBRARIES:
+            directory = os.path.join(root, "nvidia", package, "lib")
+            if os.path.isdir(directory):
+                real_dir = os.path.realpath(directory)
+                if real_dir not in seen_dirs:
+                    seen_dirs.add(real_dir)
+                    directories.append(directory)
     if not directories:
         return
+
+    if getattr(sys, "frozen", False) and "LD_LIBRARY_PATH_ORIG" not in os.environ:
+        os.environ["LD_LIBRARY_PATH_ORIG"] = os.environ.get("LD_LIBRARY_PATH", "")
 
     current = os.environ.get("LD_LIBRARY_PATH", "")
     entries = current.split(os.pathsep) if current else []

@@ -649,6 +649,18 @@ def calc_target_resolution_size(width: int, height: int, target_short: int = 216
 # Deep Media Probe (For AI Agent on VPS & GUI TEST)
 # ---------------------------------------------------------------------------
 
+def _run_subprocess(cmd, **kwargs):
+    if "env" not in kwargs:
+        try:
+            import quality_scaler_platform as _platform
+            clean_env = _platform.host_subprocess_env()
+            if clean_env is not None:
+                kwargs["env"] = clean_env
+        except Exception:
+            pass
+    return subprocess.run(cmd, **kwargs)
+
+
 def _get_hidden_startupinfo():
     if sys.platform != "win32":
         return None
@@ -672,7 +684,7 @@ def _run_idet_stats(
     cmd.extend(["-i", video_path, "-vf", vf, "-frames:v", str(frames), "-an", "-f", "null", "-"])
     stats = {"tff": 0, "bff": 0, "progressive": 0, "undetermined": 0}
     try:
-        proc = subprocess.run(
+        proc = _run_subprocess(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -716,7 +728,7 @@ def _analyze_dual_mono(
         "pipe:1",
     ])
     try:
-        proc = subprocess.run(
+        proc = _run_subprocess(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -772,7 +784,7 @@ def probe_media_deep(
         "-show_format", "-show_streams",
         video_path,
     ]
-    proc = subprocess.run(
+    proc = _run_subprocess(
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -1134,7 +1146,7 @@ def _extract_sample_frames(
             if vf:
                 cmd.extend(["-vf", vf])
             cmd.extend(["-frames:v", "1", out_png])
-            proc = subprocess.run(
+            proc = _run_subprocess(
                 cmd,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
@@ -1456,7 +1468,7 @@ def _extract_clip_frames(
         if vf:
             cmd.extend(["-vf", vf])
         cmd.extend(["-frames:v", str(max_frames), "-an", pattern])
-        proc = subprocess.run(
+        proc = _run_subprocess(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -1513,7 +1525,7 @@ def _encode_sample_clip(
     if color_bt709:
         cmd.extend(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
     cmd.append(output_path)
-    proc = subprocess.run(
+    proc = _run_subprocess(
         cmd,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -1524,4 +1536,4 @@ def _encode_sample_clip(
     if proc.returncode != 0 and audio_mode == "copy":
         # Retry with AAC fallback if source audio codec is incompatible with container.
         cmd_aac = [a if a != "copy" else "aac" for a in cmd]
-        subprocess.run(cmd_aac, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120, startupinfo=_get_hidden_startupinfo(), check=False)
+        _run_subprocess(cmd_aac, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120, startupinfo=_get_hidden_startupinfo(), check=False)

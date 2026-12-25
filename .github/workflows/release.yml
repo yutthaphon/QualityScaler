@@ -1,0 +1,451 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '2026.*'
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag / version (e.g. 2026.5)'
+        required: true
+        default: '2026.5'
+      publish_release:
+        description: 'Create or update the GitHub Release with built assets'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: '3.12'
+
+jobs:
+  build-windows:
+    name: Build Windows (Portable + Setup)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $ver = $tag -replace '^v', ''
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          Write-Host "Resolved tag=$tag version=$ver"
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Download FFmpeg 8.1 GPL Shared (Windows)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $urls = @(
+            'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip',
+            'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip'
+          )
+          $tmpZip = Join-Path $env:RUNNER_TEMP 'ffmpeg-win64.zip'
+          $tmpDir = Join-Path $env:RUNNER_TEMP 'ffmpeg-win64-extract'
+          $downloaded = $false
+          foreach ($url in $urls) {
+            try {
+              Write-Host "Downloading $url ..."
+              Invoke-WebRequest -Uri $url -OutFile $tmpZip -UseBasicParsing
+              $downloaded = $true
+              break
+            } catch {
+              Write-Warning "Failed to download $url : $_"
+            }
+          }
+          if (-not $downloaded) { throw 'Could not download FFmpeg Windows build from any mirror.' }
+          if (Test-Path $tmpDir) { Remove-Item $tmpDir -Recurse -Force }
+          Expand-Archive -Path $tmpZip -DestinationPath $tmpDir -Force
+          $binDir = Get-ChildItem -Path $tmpDir -Directory -Recurse | Where-Object { $_.Name -eq 'bin' } | Select-Object -First 1
+          if (-not $binDir) { throw 'FFmpeg bin/ directory not found in archive.' }
+          Copy-Item (Join-Path $binDir.FullName 'ffmpeg.exe') 'Assets\ffmpeg.exe' -Force
+          Copy-Item (Join-Path $binDir.FullName 'ffprobe.exe') 'Assets\ffprobe.exe' -Force
+          Get-ChildItem -Path $binDir.FullName -Filter '*.dll' | Copy-Item -Destination 'Assets\' -Force
+          $lic = Get-ChildItem -Path $tmpDir -Recurse -Filter 'LICENSE.txt' | Select-Object -First 1
+          if ($lic) { Copy-Item $lic.FullName 'Assets\FFMPEG_LICENSE.txt' -Force }
+          Remove-Item $tmpZip, $tmpDir -Recurse -Force
+          & '.\Assets\ffmpeg.exe' -version | Select-Object -First 1
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        shell: pwsh
+        run: python -m unittest discover -s tests -v
+
+      - name: Build PyInstaller --onedir bundle
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean QualityScaler.spec
+          if (-not (Test-Path 'dist\QualityScaler\QualityScaler.exe')) { throw 'Missing QualityScaler.exe' }
+          if (-not (Test-Path 'dist\QualityScaler\qs-cli.exe')) { throw 'Missing qs-cli.exe' }
+          if (-not (Test-Path 'dist\QualityScaler\AI-onnx')) { throw 'Missing top-level AI-onnx/' }
+          if (Test-Path 'dist\QualityScaler\Assets\ffplay.exe') { throw 'ffplay.exe should not be bundled' }
+
+      - name: Smoke-test frozen Windows CLI bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cli = '.\dist\QualityScaler\qs-cli.exe'
+          $models = (& $cli list-models --json | Out-String) | ConvertFrom-Json
+          if ($models.count -ne 18) { throw "Expected 18 models, got $($models.count)" }
+          Write-Host "OK: $($models.count) models discovered"
+
+          $wfs = (& $cli list-workflows --json | Out-String) | ConvertFrom-Json
+          if ($wfs.workflows.Count -ne 7) { throw "Expected 7 workflows, got $($wfs.workflows.Count)" }
+          $notReady = $wfs.workflows | Where-Object { -not $_.all_models_installed }
+          if ($notReady) { throw "Workflows missing models: $($notReady.id -join ', ')" }
+          Write-Host "OK: all 7 workflow presets ready"
+
+          $smokeDir = Join-Path $env:RUNNER_TEMP 'qs-win-smoke'
+          $outDir = Join-Path $smokeDir 'out'
+          if (Test-Path $smokeDir) { Remove-Item $smokeDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          $inPng = Join-Path $smokeDir 'tiny.png'
+          @'
+          import numpy as np
+          from PIL import Image
+          import sys
+          arr = np.zeros((32, 32, 3), dtype=np.uint8)
+          arr[:, :, 0] = 180
+          arr[8:24, 8:24, 1] = 220
+          Image.fromarray(arr).save(sys.argv[1])
+          '@ | python - $inPng
+
+          & $cli run $inPng --output $outDir --model RealESR_Ax4 --image-ext .png --json
+          if ($LASTEXITCODE -ne 0) { throw "qs-cli run failed with exit code $LASTEXITCODE" }
+          $outPng = Get-ChildItem -Path $outDir -Recurse -Filter '*.png' | Select-Object -First 1
+          if (-not $outPng) { throw 'Upscaled PNG was not produced' }
+          @'
+          import sys
+          from PIL import Image
+          im = Image.open(sys.argv[1])
+          print(f'Smoke output: {sys.argv[1]} size={im.size}')
+          assert im.size == (128, 128), f'Unexpected size: {im.size}'
+          '@ | python - $outPng.FullName
+          Remove-Item $smokeDir -Recurse -Force
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path 'release-artifacts' -Force | Out-Null
+          $zipPath = Join-Path (Resolve-Path 'release-artifacts') "QualityScaler-${{ steps.meta.outputs.version }}-win64-portable.zip"
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue)?.Source
+          if (-not $sevenZip -and (Test-Path 'C:\Program Files\7-Zip\7z.exe')) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          if (-not $sevenZip) { throw '7z executable not found.' }
+          Push-Location 'dist'
+          try {
+            & $sevenZip a -tzip -mx=5 $zipPath 'QualityScaler'
+            if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
+          } finally {
+            Pop-Location
+          }
+          $mb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
+          Write-Host "Built portable ZIP: $zipPath ($mb MB)"
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc -and (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          if (-not $iscc) {
+            Write-Host 'Inno Setup not found; installing via Chocolatey...'
+            choco install innosetup -y --no-progress
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          if (-not (Test-Path $iscc)) { throw 'ISCC.exe not found after install.' }
+          & $iscc "/DMyAppVersion=${{ steps.meta.outputs.version }}" 'packaging\windows\QualityScaler.iss'
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          $setupPath = "release-artifacts\QualityScaler-${{ steps.meta.outputs.version }}-win64-setup.exe"
+          if (-not (Test-Path $setupPath)) { throw "Expected installer missing: $setupPath" }
+          $mb = [math]::Round((Get-Item $setupPath).Length / 1MB, 1)
+          Write-Host "Built installer: $setupPath ($mb MB)"
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-assets
+          path: release-artifacts/*
+          compression-level: 0
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux x86_64 (CUDA 12 Bundle)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Free unused runner disk space
+        shell: bash
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          VER="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag=${TAG} version=${VER}"
+
+      - name: Install system packages
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            tk-dev tcl-dev python3-tk xvfb xz-utils patchelf libnotify-bin
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Verify tkinter availability
+        shell: bash
+        run: python -c "import tkinter; print('tkinter OK:', tkinter.TkVersion)"
+
+      - name: Download FFmpeg 8.1 GPL (Linux x86_64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          URLS=(
+            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz"
+            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"
+          )
+          TMP_ARC="${RUNNER_TEMP}/ffmpeg-linux64.tar.xz"
+          TMP_DIR="${RUNNER_TEMP}/ffmpeg-linux64-extract"
+          DOWNLOADED=0
+          for URL in "${URLS[@]}"; do
+            echo "Downloading ${URL} ..."
+            if curl -fsSL -o "${TMP_ARC}" "${URL}"; then
+              DOWNLOADED=1
+              break
+            fi
+          done
+          if [ "${DOWNLOADED}" -ne 1 ]; then
+            echo "ERROR: Could not download FFmpeg Linux build." >&2
+            exit 1
+          fi
+          rm -rf "${TMP_DIR}" && mkdir -p "${TMP_DIR}"
+          tar -xf "${TMP_ARC}" -C "${TMP_DIR}"
+          BIN_DIR="$(find "${TMP_DIR}" -type d -name bin | head -n 1)"
+          if [ -z "${BIN_DIR}" ]; then
+            echo "ERROR: bin/ directory not found in FFmpeg archive." >&2
+            exit 1
+          fi
+          cp -f "${BIN_DIR}/ffmpeg" Assets/ffmpeg
+          cp -f "${BIN_DIR}/ffprobe" Assets/ffprobe
+          chmod 0755 Assets/ffmpeg Assets/ffprobe
+          LIC="$(find "${TMP_DIR}" -type f -name 'LICENSE.txt' | head -n 1 || true)"
+          if [ -n "${LIC}" ]; then cp -f "${LIC}" Assets/FFMPEG_LICENSE.txt; fi
+          rm -rf "${TMP_ARC}" "${TMP_DIR}"
+          ./Assets/ffmpeg -version | head -n 1
+
+      - name: Install Python dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-cache-dir -r requirements-linux.txt
+
+      - name: Run unit tests under Xvfb
+        shell: bash
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' python -m unittest discover -s tests -v
+
+      - name: Build PyInstaller --onedir bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m PyInstaller --noconfirm --clean QualityScaler.spec
+          rm -rf build
+          test -x dist/QualityScaler/QualityScaler
+          test -x dist/QualityScaler/qs-cli
+          test -x dist/QualityScaler/install.sh
+          test -x dist/QualityScaler/uninstall.sh
+          test -d dist/QualityScaler/AI-onnx
+          test ! -e dist/QualityScaler/Assets/ffplay
+          test -d dist/QualityScaler/_internal/nvidia/cudnn/lib
+          test -d dist/QualityScaler/_internal/nvidia/cublas/lib
+          du -sh dist/QualityScaler dist/QualityScaler/_internal/nvidia/*
+
+      - name: Smoke-test frozen Linux CLI bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          CLI="./dist/QualityScaler/qs-cli"
+          "$CLI" list-models --json > "${RUNNER_TEMP}/models.json"
+          python - "${RUNNER_TEMP}/models.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert data["count"] == 18, f"Expected 18 models, got {data['count']}"
+          print("OK:", data["count"], "models discovered")
+          PY
+
+          "$CLI" list-workflows --json > "${RUNNER_TEMP}/workflows.json"
+          python - "${RUNNER_TEMP}/workflows.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          wfs = data["workflows"]
+          assert len(wfs) == 7, f"Expected 7 workflows, got {len(wfs)}"
+          missing = [w["id"] for w in wfs if not w["all_models_installed"]]
+          assert not missing, f"Missing models for workflows: {missing}"
+          print("OK: all 7 workflow presets ready")
+          PY
+
+          SMOKE_DIR="${RUNNER_TEMP}/qs-linux-smoke"
+          rm -rf "${SMOKE_DIR}" && mkdir -p "${SMOKE_DIR}/out"
+          python - "${SMOKE_DIR}/tiny.png" <<'PY'
+          import numpy as np, sys
+          from PIL import Image
+          arr = np.zeros((32, 32, 3), dtype=np.uint8)
+          arr[:, :, 0] = 180
+          arr[8:24, 8:24, 1] = 220
+          Image.fromarray(arr).save(sys.argv[1])
+          PY
+
+          "$CLI" run "${SMOKE_DIR}/tiny.png" --output "${SMOKE_DIR}/out" --model RealESR_Ax4 --image-ext .png --json
+          python - "${SMOKE_DIR}/out" <<'PY'
+          import glob, os, sys
+          from PIL import Image
+          files = glob.glob(os.path.join(sys.argv[1], "**", "*.png"), recursive=True)
+          assert files, "No upscaled PNG produced"
+          im = Image.open(files[0])
+          print(f"Smoke output: {files[0]} size={im.size}")
+          assert im.size == (128, 128), f"Unexpected size: {im.size}"
+          PY
+          rm -rf "${SMOKE_DIR}" "${RUNNER_TEMP}/models.json" "${RUNNER_TEMP}/workflows.json"
+
+      - name: Archive Linux bundle (.tar.xz)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-artifacts
+          ARCHIVE="release-artifacts/QualityScaler-${{ steps.meta.outputs.version }}-linux-x86_64-cuda12.tar.xz"
+          XZ_OPT="-3 -T0" tar -cJf "${ARCHIVE}" -C dist QualityScaler
+          SIZE_BYTES="$(stat -c%s "${ARCHIVE}")"
+          echo "Archive: ${ARCHIVE} (${SIZE_BYTES} bytes)"
+          ls -lh "${ARCHIVE}"
+          if [ "${SIZE_BYTES}" -ge 2100000000 ]; then
+            echo "ERROR: Archive exceeds safe GitHub Release 2 GiB single-file limit!" >&2
+            exit 1
+          fi
+
+      - name: Upload Linux release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release-asset
+          path: release-artifacts/*
+          compression-level: 0
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-linux]
+    if: github.event_name == 'push' || inputs.publish_release == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve release version
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          VER="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          ls -lh
+          sha256sum QualityScaler-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cd ..
+
+          cat > release_notes.md <<EOF
+          ## QualityScaler ${{ steps.meta.outputs.version }} — Unified Windows & Linux Release
+
+          ### Downloads
+
+          | Platform | Package | Description |
+          |---|---|---|
+          | **Windows 10/11 (Setup)** | \`QualityScaler-${{ steps.meta.outputs.version }}-win64-setup.exe\` | Inno Setup installer (supports Current User without Admin or All Users, Start Menu/Desktop shortcuts, clean uninstaller). |
+          | **Windows 10/11 (Portable)** | \`QualityScaler-${{ steps.meta.outputs.version }}-win64-portable.zip\` | Extract and run \`QualityScaler.exe\` (GUI) or \`qs-cli.exe\` (console CLI). Includes FFmpeg 8.1 GPL and all 18 ONNX models in editable \`AI-onnx\\\`. |
+          | **Linux x86_64 (CUDA 12)** | \`QualityScaler-${{ steps.meta.outputs.version }}-linux-x86_64-cuda12.tar.xz\` | Self-contained \`--onedir\` bundle built on Ubuntu 22.04 (\`glibc 2.35+\`) with \`onnxruntime-gpu 1.24.4\`, CUDA 12 / cuDNN 9, FFmpeg 8.1 GPL (NVENC + CUDA filters), all 18 ONNX models, \`qs-cli\`, and \`./install.sh\` (user-level desktop integration, no \`sudo\` required). |
+          | **Checksums** | \`SHA256SUMS.txt\` | SHA-256 checksums for all packages. |
+
+          ### Highlights
+          - Unified single codebase for Windows (DirectML / CPU) and Ubuntu/Linux (CUDA 12 / CPU).
+          - \`--onedir\` instant-startup layout with editable \`AI-onnx/\` (drop custom \`.onnx\` models or the 3 \`TinySRx4\` files right next to the app).
+          - Full \`CONVERT\` tab (\`EncodingSettings\`, 10-bit pixel formats, Lanczos/Bicubic, BT.709 color matrix, Dual-Mono L/R extraction, subtitle copy, \`-tag:v hvc1\`, faststart, extra FFmpeg args).
+          - Dual video pipelines: \`On disk\` (1,500-frame chunked 4K safe + STOP & RESUME) and \`In-memory\`.
+          - 7 multi-stage anime/DVD workflow presets, 18 bundled ONNX models, \`TEST\` visual/metric benchmark button, and headless \`qs-cli\`.
+          - 16-bit PNG/TIFF output depth preservation, \`pin_video_shape\` speedup, batch error resilience, and concurrent multi-file tasks.
+
+          ### Verify Checksums
+          - **Linux**: \`sha256sum -c SHA256SUMS.txt\`
+          - **Windows (PowerShell)**: \`Get-FileHash QualityScaler-*.exe, QualityScaler-*.zip -Algorithm SHA256\`
+          EOF
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VER: ${{ steps.meta.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Updating existing release ${TAG}..."
+            gh release upload "${TAG}" release-assets/* --clobber
+            gh release edit "${TAG}" --title "QualityScaler ${VER} - Unified Windows & Linux Release" --notes-file release_notes.md
+          else
+            echo "Creating release ${TAG}..."
+            gh release create "${TAG}" release-assets/* \
+              --title "QualityScaler ${VER} - Unified Windows & Linux Release" \
+              --notes-file release_notes.md
+          fi

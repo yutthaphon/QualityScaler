@@ -12,6 +12,12 @@ venv/
 
 # Runtime assets (platform binaries, downloaded per machine)
 Assets/*.exe
+Assets/*.dll
+Assets/FFMPEG_LICENSE.txt
 Assets/ffmpeg
 Assets/ffprobe
 Assets/ffplay
+
+# Release build staging
+release-artifacts/
+release-assets/

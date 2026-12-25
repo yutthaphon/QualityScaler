@@ -1,4 +1,4 @@
-# Ubuntu / Linux dependencies (Python 3.10 - 3.13).
+# Ubuntu / Linux dependencies (Python 3.11 - 3.14).
 # System packages first:  sudo apt install python3-tk ffmpeg
 # Then:                   python3 -m pip install -r requirements-linux.txt
 

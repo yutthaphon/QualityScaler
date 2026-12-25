@@ -63,11 +63,18 @@ from os.path import (
 )
 
 from subprocess import (
-    Popen          as subprocess_Popen,
+    Popen          as _stdlib_Popen,
     PIPE           as subprocess_PIPE,
     DEVNULL        as subprocess_DEVNULL,
     TimeoutExpired as subprocess_TimeoutExpired
 )
+
+def subprocess_Popen(*args, **kwargs):
+    if "env" not in kwargs:
+        clean_env = platform_services.host_subprocess_env()
+        if clean_env is not None:
+            kwargs["env"] = clean_env
+    return _stdlib_Popen(*args, **kwargs)
 
 if sys.platform == "win32":
     from subprocess import (
@@ -231,6 +238,11 @@ if os_environ.get("QS_JSON_MODE") == "1":
     sys.stdout = sys.stderr
 
 def find_by_relative_path(relative_path: str) -> str:
+    if getattr(sys, "frozen", False):
+        exe_dir = os_path_dirname(os_path_abspath(sys.executable))
+        external_path = os_path_join(exe_dir, relative_path)
+        if os_path_exists(external_path):
+            return external_path
     base_path = getattr(sys, '_MEIPASS', os_path_dirname(os_path_abspath(__file__)))
     return os_path_join(base_path, relative_path)
 
@@ -7723,6 +7735,11 @@ if __name__ == "__main__":
 
     # Headless CLI dispatch for Linux GPU VPS / Windows automation / AI agent orchestration.
     _cli_commands = {"--cli", "probe", "test", "run", "list-workflows", "list-models", "download-models"}
+    _invoked_name = os_path_splitext(os_path_basename(sys.argv[0]))[0].lower()
+    if _invoked_name in {"qs-cli", "qs_cli"}:
+        import qs_cli
+        _cli_argv = sys.argv[2:] if (len(sys.argv) > 1 and sys.argv[1] == "--cli") else sys.argv[1:]
+        raise SystemExit(qs_cli.main(_cli_argv))
     if len(sys.argv) > 1 and sys.argv[1] in _cli_commands:
         import qs_cli
         _cli_argv = sys.argv[2:] if sys.argv[1] == "--cli" else sys.argv[1:]
