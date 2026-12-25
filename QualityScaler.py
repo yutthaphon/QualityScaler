@@ -2179,7 +2179,7 @@ def prepare_output_image_filename(
 
     return output_path
 
-def get_subprocess_startupinfo() -> Optional[subprocess_STARTUPINFO]:
+def get_subprocess_startupinfo() -> Optional[Any]:
     # Hide the child process (FFMPEG) console window on Windows; None elsewhere.
     if sys.platform != "win32":
         return None
