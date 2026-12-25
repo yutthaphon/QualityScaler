@@ -11,8 +11,11 @@ import QualityScaler as q
 
 
 def spawn_test_child(channel):
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"],
-                             creationflags=subprocess.CREATE_NO_WINDOW)
+    popen_kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        **popen_kwargs,
+    )
     channel.put(child.pid)
     child.wait()
 
